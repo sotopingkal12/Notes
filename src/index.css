@@ -1,0 +1,120 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-paper: #FAF9F6;
+  --color-paper-soft: #F2F0EB;
+  --color-paper-elevated: #FFFFFF;
+  --color-paper-border: #E6E2DA;
+  --color-ink: #1F1E1C;
+  --color-ink-muted: #6B6760;
+  --color-pine: #2A5448;
+  --color-pine-hover: #1F4037;
+
+  --color-night: #161513;
+  --color-night-soft: #1E1D1A;
+  --color-night-elevated: #24221F;
+  --color-night-border: #2E2C27;
+  --color-parchment: #ECE8E0;
+  --color-parchment-muted: #9C968C;
+  --color-sage: #5FA08B;
+  --color-sage-hover: #72B39E;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html.dark {
+    background-color: var(--color-night);
+    color: var(--color-parchment);
+    letter-spacing: 0.008em;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    overflow-x: hidden;
+  }
+
+  html.dark body {
+    background-color: var(--color-night);
+    color: var(--color-parchment);
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  button, a, input, textarea, select {
+    &:focus-visible {
+      outline: 2px solid var(--color-pine);
+      outline-offset: 2px;
+    }
+  }
+
+  html.dark button,
+  html.dark a,
+  html.dark input,
+  html.dark textarea,
+  html.dark select {
+    &:focus-visible {
+      outline-color: var(--color-sage);
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Subtle editorial scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(107, 103, 96, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(107, 103, 96, 0.45);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(156, 150, 140, 0.24);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(156, 150, 140, 0.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

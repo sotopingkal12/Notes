@@ -1,0 +1,6 @@
+{
+  "name": "Lembar — Private Journal",
+  "description": "A warm editorial private journaling application for desktop and mobile with offline IndexedDB storage, Markdown editing, photo gallery, calendar, privacy passcode lock, and private GitHub repository sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
