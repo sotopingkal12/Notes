@@ -1,7 +1,7 @@
 import type { JournalEntry, MediaAsset } from '../types';
-import coffeeImg from '../assets/images/journal_morning_coffee_1796724256111.jpg';
-import hillsImg from '../assets/images/journal_misty_hills_1796724255637.jpg';
-import rainyImg from '../assets/images/journal_rainy_window_1796724258089.jpg';
+import coffeeImg from '../assets/images/journal_morning_coffee_1796994953088.jpg';
+import hillsImg from '../assets/images/journal_misty_hills_1796994953121.jpg';
+import rainyImg from '../assets/images/journal_rainy_window_1796994957332.jpg';
 
 const DB_NAME = 'lembar_journal_db';
 const DB_VERSION = 1;
@@ -9,47 +9,65 @@ const STORE_ENTRIES = 'entries';
 const STORE_MEDIA = 'media';
 const SEED_FLAG = 'lembar_seeded_v1';
 
-let dbPromise: Promise<IDBDatabase> | null = null;
+let dbPromise: Promise<IDBDatabase | null> | null = null;
+const memoryEntries = new Map<string, JournalEntry>();
+const memoryMedia = new Map<string, MediaAsset>();
 
-function openDb(): Promise<IDBDatabase> {
+function openDb(): Promise<IDBDatabase | null> {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_ENTRIES)) {
-        db.createObjectStore(STORE_ENTRIES, { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains(STORE_MEDIA)) {
-        db.createObjectStore(STORE_MEDIA, { keyPath: 'id' });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+  if (typeof indexedDB === 'undefined') {
+    dbPromise = Promise.resolve(null);
+    return dbPromise;
+  }
+  dbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_ENTRIES)) {
+          db.createObjectStore(STORE_ENTRIES, { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains(STORE_MEDIA)) {
+          db.createObjectStore(STORE_MEDIA, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
   });
   return dbPromise;
 }
 
-function runTx<T>(
+function runTx<T, F = T>(
   storeName: string,
   mode: IDBTransactionMode,
-  action: (store: IDBObjectStore) => IDBRequest<T>
-): Promise<T> {
-  return openDb().then(
-    (db) =>
-      new Promise<T>((resolve, reject) => {
+  action: (store: IDBObjectStore) => IDBRequest<T>,
+  fallback: () => F
+): Promise<T | F> {
+  return openDb().then((db) => {
+    if (!db) return fallback();
+    return new Promise<T | F>((resolve) => {
+      try {
         const tx = db.transaction(storeName, mode);
         const store = tx.objectStore(storeName);
         const req = action(store);
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      })
-  );
+        req.onerror = () => resolve(fallback());
+      } catch {
+        resolve(fallback());
+      }
+    });
+  });
 }
 
 export async function getAllEntries(): Promise<JournalEntry[]> {
-  const all = await runTx<JournalEntry[]>(STORE_ENTRIES, 'readonly', (store) =>
-    store.getAll()
+  const all = await runTx<JournalEntry[]>(
+    STORE_ENTRIES,
+    'readonly',
+    (store) => store.getAll(),
+    () => Array.from(memoryEntries.values())
   );
   return all.sort(
     (a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime()
@@ -57,45 +75,80 @@ export async function getAllEntries(): Promise<JournalEntry[]> {
 }
 
 export async function saveEntry(entry: JournalEntry): Promise<void> {
-  await runTx(STORE_ENTRIES, 'readwrite', (store) => store.put(entry));
+  memoryEntries.set(entry.id, entry);
+  await runTx(
+    STORE_ENTRIES,
+    'readwrite',
+    (store) => store.put(entry),
+    () => undefined
+  );
 }
 
 export async function saveEntriesBulk(entries: JournalEntry[]): Promise<void> {
+  for (const entry of entries) memoryEntries.set(entry.id, entry);
   const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_ENTRIES, 'readwrite');
-    const store = tx.objectStore(STORE_ENTRIES);
-    for (const entry of entries) {
-      store.put(entry);
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_ENTRIES, 'readwrite');
+      const store = tx.objectStore(STORE_ENTRIES);
+      for (const entry of entries) {
+        store.put(entry);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
     }
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
   });
 }
 
 export async function getAllMedia(): Promise<MediaAsset[]> {
-  return runTx<MediaAsset[]>(STORE_MEDIA, 'readonly', (store) => store.getAll());
+  return runTx<MediaAsset[]>(
+    STORE_MEDIA,
+    'readonly',
+    (store) => store.getAll(),
+    () => Array.from(memoryMedia.values())
+  );
 }
 
 export async function saveMedia(asset: MediaAsset): Promise<void> {
-  await runTx(STORE_MEDIA, 'readwrite', (store) => store.put(asset));
+  memoryMedia.set(asset.id, asset);
+  await runTx(
+    STORE_MEDIA,
+    'readwrite',
+    (store) => store.put(asset),
+    () => undefined
+  );
 }
 
 export async function saveMediaBulk(assets: MediaAsset[]): Promise<void> {
+  for (const asset of assets) memoryMedia.set(asset.id, asset);
   const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_MEDIA, 'readwrite');
-    const store = tx.objectStore(STORE_MEDIA);
-    for (const asset of assets) {
-      store.put(asset);
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_MEDIA, 'readwrite');
+      const store = tx.objectStore(STORE_MEDIA);
+      for (const asset of assets) {
+        store.put(asset);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
     }
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
   });
 }
 
 export async function deleteMedia(id: string): Promise<void> {
-  await runTx(STORE_MEDIA, 'readwrite', (store) => store.delete(id));
+  memoryMedia.delete(id);
+  await runTx(
+    STORE_MEDIA,
+    'readwrite',
+    (store) => store.delete(id),
+    () => undefined
+  );
 }
 
 export function createId(prefix: string): string {

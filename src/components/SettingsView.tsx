@@ -23,6 +23,7 @@ import type {
 import { formatShortDate, formatTime, getT } from '../lib/i18n';
 import { generateSalt, hashPin } from '../lib/crypto';
 import { GitHubSyncError, testGitHubConnection } from '../lib/githubSync';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsViewProps {
   lang: Language;
@@ -225,6 +226,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 >
                   English
                 </button>
+              </div>
+            </div>
+
+            <div className="h-px bg-paper-border dark:bg-night-border" />
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="block text-sm font-medium text-ink dark:text-parchment">
+                  {lang === 'id' ? 'Pasang sebagai Aplikasi (PWA)' : 'Install as App (PWA)'}
+                </span>
+                <span className="block text-xs text-ink-muted dark:text-parchment-muted mt-0.5">
+                  {lang === 'id'
+                    ? 'Bisa dipasang di Android, iOS, dan Desktop untuk akses layar penuh dan mode offline.'
+                    : 'Installable on Android, iOS, and Desktop for fullscreen access and offline use.'}
+                </span>
+              </div>
+              <div className="shrink-0">
+                <PWAInstallButton lang={lang} variant="card" />
               </div>
             </div>
           </div>

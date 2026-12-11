@@ -47,6 +47,7 @@ import { OnThisDayView } from './components/OnThisDayView';
 import { SettingsView } from './components/SettingsView';
 import { PinLockScreen } from './components/PinLockScreen';
 import { Lightbox, type LightboxItem } from './components/Lightbox';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
 const LS_LANG = 'lembar_lang';
 const LS_THEME = 'lembar_theme';
@@ -76,9 +77,25 @@ const DEFAULT_FILTERS: FilterState = {
   withPhotosOnly: false,
 };
 
+function safeGetStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private mode restrictions
+  }
+}
+
 function readJsonStorage<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = safeGetStorage(key);
     if (!raw) return fallback;
     return { ...fallback, ...JSON.parse(raw) };
   } catch {
@@ -88,12 +105,12 @@ function readJsonStorage<T>(key: string, fallback: T): T {
 
 export default function App() {
   const [lang, setLang] = useState<Language>(() => {
-    const saved = localStorage.getItem(LS_LANG);
+    const saved = safeGetStorage(LS_LANG);
     return saved === 'en' ? 'en' : 'id';
   });
 
   const [theme, setTheme] = useState<ThemeMode>(() => {
-    const saved = localStorage.getItem(LS_THEME);
+    const saved = safeGetStorage(LS_THEME);
     if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
     return 'system';
   });
@@ -146,21 +163,31 @@ export default function App() {
 
   // Sync theme class with documentElement
   useEffect(() => {
-    localStorage.setItem(LS_THEME, theme);
+    safeSetStorage(LS_THEME, theme);
+    const mq =
+      typeof window !== 'undefined' && window.matchMedia
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null;
     const apply = () => {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const prefersDark = Boolean(mq?.matches);
       const shouldDark = theme === 'dark' || (theme === 'system' && prefersDark);
       document.documentElement.classList.toggle('dark', shouldDark);
     };
     apply();
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    mq.addEventListener('change', apply);
-    return () => mq.removeEventListener('change', apply);
+    if (mq?.addEventListener) {
+      mq.addEventListener('change', apply);
+      return () => mq.removeEventListener('change', apply);
+    }
+    if (mq?.addListener) {
+      mq.addListener(apply);
+      return () => mq.removeListener(apply);
+    }
+    return undefined;
   }, [theme]);
 
   // Persist language
   useEffect(() => {
-    localStorage.setItem(LS_LANG, lang);
+    safeSetStorage(LS_LANG, lang);
     document.documentElement.lang = lang;
   }, [lang]);
 
@@ -193,19 +220,22 @@ export default function App() {
   useEffect(() => {
     let active = true;
     (async () => {
-      await seedStarterEntriesIfNeeded();
-      const [loadedEntries, loadedMedia] = await Promise.all([
-        getAllEntries(),
-        getAllMedia(),
-      ]);
-      if (!active) return;
-      const map: Record<string, MediaAsset> = {};
-      for (const m of loadedMedia) map[m.id] = m;
-      setEntries(loadedEntries);
-      setMediaMap(map);
-      const firstActive = loadedEntries.find((e) => !e.deletedAt);
-      if (firstActive) setSelectedId(firstActive.id);
-      setLoading(false);
+      try {
+        await seedStarterEntriesIfNeeded();
+        const [loadedEntries, loadedMedia] = await Promise.all([
+          getAllEntries(),
+          getAllMedia(),
+        ]);
+        if (!active) return;
+        const map: Record<string, MediaAsset> = {};
+        for (const m of loadedMedia) map[m.id] = m;
+        setEntries(loadedEntries);
+        setMediaMap(map);
+        const firstActive = loadedEntries.find((e) => !e.deletedAt);
+        if (firstActive) setSelectedId(firstActive.id);
+      } finally {
+        if (active) setLoading(false);
+      }
     })();
     return () => {
       active = false;
@@ -607,6 +637,11 @@ export default function App() {
           )}
         </div>
 
+        {/* Compact PWA Install CTA when browser signals installability */}
+        <div className="px-3 pb-2 empty:hidden">
+          <PWAInstallButton lang={lang} variant="compact" />
+        </div>
+
         {/* Bottom Utility Bar */}
         <div className="p-3 border-t border-paper-border dark:border-night-border flex items-center justify-between gap-1">
           <div className="flex items-center gap-1">
@@ -875,6 +910,9 @@ export default function App() {
           onOpenEntry={openEntryFromAnywhere}
         />
       )}
+
+      {/* OFFLINE CONNECTIVITY NOTICE */}
+      <OfflineIndicator lang={lang} />
 
       {/* QUIET EDITORIAL TOAST */}
       {toast && (
